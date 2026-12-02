@@ -1,0 +1,20 @@
+name: Construire l'APK
+on:
+  workflow_dispatch:
+    inputs:
+      server_url:
+        description: "URL HTTPS du serveur (ex. https://evaluation.poste.tn)"
+        required: true
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: android-actions/setup-android@v3
+      - run: ./android-wrapper/build-apk.sh "${{ inputs.server_url }}"
+      - uses: actions/upload-artifact@v4
+        with: { name: Evaluation-Formation-Poste-apk, path: dist/Evaluation-Formation-Poste.apk }

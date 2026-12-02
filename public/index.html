@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a4a9e">
+<title>Évaluation de la formation – Poste Tunisienne</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div class="hdr">
+  <div class="logo" id="logo">📮</div>
+  <div><div class="t1" id="brand1">Poste Tunisienne</div><div class="t2" id="brand2">Évaluation de la formation</div></div>
+  <div class="sp"></div>
+  <button class="lang" id="langBtn">العربية</button>
+</div>
+<div class="wrap" id="app"></div>
+
+<script src="/vendor/jsQR.js"></script>
+<script>
+(function () {
+  'use strict';
+  // ---------- textes
+  var T = {
+    fr: { brand1: 'Poste Tunisienne', brand2: 'Évaluation de la formation', lang: 'العربية',
+      welcome: 'Bienvenue 👋', homeTxt: 'Scannez le QR code affiché dans votre salle de formation, ou saisissez le code de la session.',
+      scan: '📷 Scanner le QR code', or: 'ou', code: 'CODE', go: 'Valider', badCode: 'Code de session introuvable.',
+      start: 'Commencer', approx: 'Environ 1 minute · réponses anonymes', closed: 'Cette évaluation est terminée. Merci !',
+      back: '← Retour', next: 'Suivant →', of: 'sur', comment: 'Un commentaire ? (facultatif)', commentPh: 'Vos remarques ou suggestions…',
+      lastTitle: 'Dernière étape', send: 'Envoyer mon évaluation', sending: 'Envoi…', thanks: 'Merci !', thanksTxt: 'Votre évaluation a bien été envoyée. Elle nous aide à améliorer nos formations.',
+      already: 'Vous avez déjà répondu', alreadyTxt: 'Une évaluation a déjà été envoyée depuis cet appareil pour cette session. Merci !',
+      errSend: 'Envoi impossible. Vérifiez votre connexion et réessayez.', noNet: 'Connexion impossible. Vérifiez internet.',
+      cancel: 'Annuler', scanHelp: 'Placez le QR code dans le cadre', camErr: 'Caméra inaccessible. Saisissez le code à la main.',
+      other: 'Évaluer une autre session', footer: 'Poste Tunisienne · Direction de la formation' },
+    ar: { brand1: 'البريد التونسي', brand2: 'تقييم التكوين', lang: 'Français',
+      welcome: 'مرحبا 👋', homeTxt: 'امسح رمز QR المعروض في قاعة التكوين أو أدخل رمز الحصة.',
+      scan: '📷 مسح رمز QR', or: 'أو', code: 'الرمز', go: 'تأكيد', badCode: 'رمز الحصة غير موجود.',
+      start: 'ابدأ', approx: 'حوالي دقيقة واحدة · الإجابات مجهولة', closed: 'انتهى هذا التقييم. شكرا !',
+      back: 'رجوع →', next: '← التالي', of: 'من', comment: 'هل لديك ملاحظة؟ (اختياري)', commentPh: 'ملاحظاتك أو اقتراحاتك…',
+      lastTitle: 'الخطوة الأخيرة', send: 'إرسال تقييمي', sending: 'جارٍ الإرسال…', thanks: 'شكرا !', thanksTxt: 'تم إرسال تقييمك بنجاح. يساعدنا ذلك على تحسين تكويناتنا.',
+      already: 'لقد أجبت من قبل', alreadyTxt: 'تم إرسال تقييم من هذا الجهاز لهذه الحصة. شكرا !',
+      errSend: 'تعذر الإرسال. تحقق من الاتصال وأعد المحاولة.', noNet: 'تعذر الاتصال. تحقق من الإنترنت.',
+      cancel: 'إلغاء', scanHelp: 'ضع رمز QR داخل الإطار', camErr: 'الكاميرا غير متاحة. أدخل الرمز يدويا.',
+      other: 'تقييم حصة أخرى', footer: 'البريد التونسي · إدارة التكوين' }
+  };
+  var lang = 'fr';
+  try { lang = localStorage.getItem('lang') || (((navigator.language || '').slice(0, 2) === 'ar') ? 'ar' : 'fr'); } catch (e) {}
+  var t = function (k) { return T[lang][k]; };
+
+  var $app = document.getElementById('app');
+  var Q = null, session = null, code = null, idx = 0, answers = {}, comment = '', stream = null;
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function api(url, opts) {
+    return fetch(url, opts).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { status: r.status, body: j }; }); });
+  }
+  function device() {
+    try {
+      var d = localStorage.getItem('device');
+      if (!d) { d = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()); localStorage.setItem('device', d); }
+      return d;
+    } catch (e) { return null; }
+  }
+  function fmtDate(d) { if (!d) return ''; var p = d.split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
+
+  function applyLang() {
+    document.documentElement.lang = lang; document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+    document.getElementById('brand1').textContent = t('brand1');
+    document.getElementById('brand2').textContent = t('brand2');
+    document.getElementById('langBtn').textContent = t('lang');
+  }
+  document.getElementById('langBtn').onclick = function () {
+    lang = lang === 'fr' ? 'ar' : 'fr'; try { localStorage.setItem('lang', lang); } catch (e) {}
+    applyLang(); render();
+  };
+  // logo officiel facultatif : déposer public/logo.png
+  var img = new Image(); img.onload = function () { document.getElementById('logo').innerHTML = ''; document.getElementById('logo').appendChild(img); };
+  img.src = '/logo.png'; img.alt = '';
+
+  // ---------- écrans
+  var view = 'home';
+  function render() {
+    stopScan();
+    if (view === 'home') return home();
+    if (view === 'intro') return intro();
+    if (view === 'q') return question();
+    if (view === 'last') return last();
+    if (view === 'thanks') return msg('😍', t('thanks'), t('thanksTxt'), true);
+    if (view === 'already') return msg('🙂', t('already'), t('alreadyTxt'), true);
+    if (view === 'closed') return msg('🔒', session ? esc(session.title) : '', t('closed'), true);
+    if (view === 'scan') return scan();
+  }
+  function foot() { return '<div class="foot">' + t('footer') + '</div>'; }
+
+  function home(err) {
+    $app.innerHTML = '<div class="card center"><div class="big">📮</div><h1>' + t('welcome') + '</h1><p class="muted">' + t('homeTxt') + '</p>' +
+      '<button class="btn yellow" id="scanBtn">' + t('scan') + '</button>' +
+      '<div class="sep">' + t('or') + '</div>' +
+      '<input type="text" class="code-in" id="codeIn" maxlength="6" placeholder="' + t('code') + '" autocapitalize="characters" autocomplete="off">' +
+      '<button class="btn" id="goBtn">' + t('go') + '</button>' +
+      (err ? '<div class="err">' + esc(err) + '</div>' : '') + '</div>' + foot();
+    document.getElementById('scanBtn').onclick = function () { view = 'scan'; render(); };
+    var go = function () { var c = document.getElementById('codeIn').value.trim().toUpperCase(); if (c) openSession(c); };
+    document.getElementById('goBtn').onclick = go;
+    document.getElementById('codeIn').onkeydown = function (e) { if (e.key === 'Enter') go(); };
+  }
+
+  function extractCode(text) {
+    var m = /\/e\/([A-Za-z0-9]{4,10})/.exec(text || '');
+    if (m) return m[1].toUpperCase();
+    if (/^[A-Za-z0-9]{4,10}$/.test((text || '').trim())) return text.trim().toUpperCase();
+    return null;
+  }
+  function scan() {
+    $app.innerHTML = '<div class="card center"><h2>' + t('scan') + '</h2><p class="muted">' + t('scanHelp') + '</p>' +
+      '<div class="scan-box"><video id="vid" playsinline muted></video></div><div id="scanErr"></div>' +
+      '<button class="btn ghost" id="cancel">' + t('cancel') + '</button></div>';
+    document.getElementById('cancel').onclick = function () { view = 'home'; render(); };
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { document.getElementById('scanErr').innerHTML = '<div class="err">' + t('camErr') + '</div>'; return; }
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false }).then(function (s) {
+      stream = s; var v = document.getElementById('vid'); if (!v) { stopScan(); return; }
+      v.srcObject = s; v.play();
+      var c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true });
+      (function tick() {
+        if (!stream) return;
+        if (v.readyState === v.HAVE_ENOUGH_DATA) {
+          var w = v.videoWidth, h = v.videoHeight, sc = Math.min(1, 640 / w);
+          c.width = Math.round(w * sc); c.height = Math.round(h * sc);
+          x.drawImage(v, 0, 0, c.width, c.height);
+          var r = window.jsQR && jsQR(x.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
+          if (r && r.data) { var cd = extractCode(r.data); if (cd) { stopScan(); openSession(cd); return; } }
+        }
+        setTimeout(tick, 120);
+      })();
+    }).catch(function () { var e = document.getElementById('scanErr'); if (e) e.innerHTML = '<div class="err">' + t('camErr') + '</div>'; });
+  }
+  function stopScan() { if (stream) { stream.getTracks().forEach(function (x) { x.stop(); }); stream = null; } }
+
+  function openSession(c) {
+    return Promise.all([Q ? { body: Q } : api('/api/questions'), api('/api/s/' + encodeURIComponent(c))]).then(function (r) {
+      if (!Q) Q = r[0].body;
+      if (r[1].status !== 200) { view = 'home'; history.replaceState(null, '', '/'); return home(t('badCode')); }
+      session = r[1].body; code = session.code; idx = 0; answers = {}; comment = '';
+      history.replaceState(null, '', '/e/' + code);
+      var done = false; try { done = localStorage.getItem('done:' + code) === '1'; } catch (e) {}
+      view = done ? 'already' : session.status !== 'open' ? 'closed' : 'intro';
+      render();
+    }).catch(function () { home(t('noNet')); });
+  }
+
+  function intro() {
+    var s = session, dates = s.date_start ? fmtDate(s.date_start) + (s.date_end && s.date_end !== s.date_start ? ' → ' + fmtDate(s.date_end) : '') : '';
+    $app.innerHTML = '<div class="card center"><div class="big">📝</div><h1>' + esc(s.title) + '</h1><div class="meta">' +
+      (s.structure ? '<span class="chip">🏛️ ' + esc(s.structure) + '</span>' : '') +
+      (s.location ? '<span class="chip">📍 ' + esc(s.location) + '</span>' : '') +
+      (dates ? '<span class="chip">📅 ' + dates + '</span>' : '') + '</div>' +
+      '<p class="muted">' + t('approx') + '</p><button class="btn yellow" id="st">' + t('start') + '</button></div>' + foot();
+    document.getElementById('st').onclick = function () { view = 'q'; idx = 0; render(); };
+  }
+
+  function question() {
+    var q = Q.questions[idx], cat = Q.categories.filter(function (c) { return c.id === q.cat; })[0], n = Q.questions.length;
+    var cur = answers[q.id];
+    $app.innerHTML = '<div class="progress"><i style="width:' + Math.round(idx / (n + 1) * 100) + '%"></i></div>' +
+      '<div class="card"><div class="cat"><span class="ic">' + cat.icon + '</span>' + esc(cat[lang]) + ' <span class="muted" style="margin-inline-start:auto">' + (idx + 1) + ' ' + t('of') + ' ' + n + '</span></div>' +
+      '<div class="q">' + esc(q[lang]) + '</div><div class="emojis">' +
+      Q.scale.map(function (s) { return '<button class="em' + (cur === s.value ? ' sel' : '') + '" data-v="' + s.value + '"><span class="e">' + s.emoji + '</span><span class="l">' + esc(s[lang]) + '</span></button>'; }).join('') +
+      '</div><div class="nav"><button class="link" id="bk"' + (idx === 0 ? ' style="visibility:hidden"' : '') + '>' + t('back') + '</button>' +
+      '<button class="link" id="nx"' + (cur ? '' : ' style="visibility:hidden"') + '>' + t('next') + '</button></div></div>' + foot();
+    Array.prototype.forEach.call($app.querySelectorAll('.em'), function (b) {
+      b.onclick = function () {
+        answers[q.id] = Number(b.getAttribute('data-v'));
+        Array.prototype.forEach.call($app.querySelectorAll('.em'), function (x) { x.classList.toggle('sel', x === b); });
+        if (navigator.vibrate) navigator.vibrate(15);
+        setTimeout(function () { advance(); }, 280);
+      };
+    });
+    document.getElementById('bk').onclick = function () { idx--; render(); };
+    document.getElementById('nx').onclick = advance;
+  }
+  function advance() { if (idx < Q.questions.length - 1) { idx++; view = 'q'; } else view = 'last'; render(); }
+
+  function last(err) {
+    var n = Q.questions.length;
+    $app.innerHTML = '<div class="progress"><i style="width:' + Math.round(n / (n + 1) * 100) + '%"></i></div><div class="card center"><div class="big">💬</div><h2>' + t('lastTitle') + '</h2>' +
+      '<p class="muted">' + t('comment') + '</p><textarea id="cm" rows="4" maxlength="500" placeholder="' + t('commentPh') + '">' + esc(comment) + '</textarea>' +
+      (err ? '<div class="err">' + esc(err) + '</div>' : '') +
+      '<button class="btn yellow" id="send">' + t('send') + '</button><button class="btn ghost" id="bk">' + t('back') + '</button></div>' + foot();
+    document.getElementById('bk').onclick = function () { comment = document.getElementById('cm').value; idx = n - 1; view = 'q'; render(); };
+    document.getElementById('send').onclick = function () {
+      var b = this; comment = document.getElementById('cm').value; b.disabled = true; b.textContent = t('sending');
+      api('/api/s/' + code + '/respond', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ answers: answers, comment: comment, device: device() }) })
+        .then(function (r) {
+          if (r.status === 200 || r.status === 409 && r.body.error === 'already') {
+            try { localStorage.setItem('done:' + code, '1'); } catch (e) {}
+            view = r.status === 200 ? 'thanks' : 'already'; render();
+          } else if (r.status === 409 && r.body.error === 'closed') { view = 'closed'; render(); }
+          else last(t('errSend'));
+        }).catch(function () { last(t('errSend')); });
+    };
+  }
+
+  function msg(icon, title, text, other) {
+    $app.innerHTML = '<div class="card center"><div class="big">' + icon + '</div><h1>' + title + '</h1><p class="muted">' + text + '</p>' +
+      (other ? '<button class="btn ghost" id="oth">' + t('other') + '</button>' : '') + '</div>' + foot();
+    if (other) document.getElementById('oth').onclick = function () { history.replaceState(null, '', '/'); view = 'home'; render(); };
+  }
+
+  // ---------- démarrage
+  applyLang();
+  var m = /^\/e\/([A-Za-z0-9]+)/.exec(location.pathname);
+  if (m) openSession(m[1].toUpperCase()); else render();
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(function () {});
+})();
+</script>
+</body>
+</html>

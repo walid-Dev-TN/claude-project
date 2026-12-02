@@ -1,0 +1,11 @@
+{
+  "appId": "tn.poste.evaluation",
+  "appName": "Évaluation Formation",
+  "webDir": "www",
+  "server": {
+    "url": "https://REMPLACER-PAR-VOTRE-SERVEUR.tn",
+    "cleartext": false,
+    "errorPath": "offline.html"
+  },
+  "android": { "allowMixedContent": false }
+}

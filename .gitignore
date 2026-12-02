@@ -1,0 +1,5 @@
+node_modules
+data
+dist
+android-wrapper/android
+android-wrapper/node_modules
